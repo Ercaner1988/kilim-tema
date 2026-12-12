@@ -19,6 +19,4 @@ veri_dayanikliligi = "uygulanir"      # Tema tercihi ve paket dosyalarını kal�
 surum_izi = "uygulanir"
 belge_dogrulugu = "uygulanir"
 
-# CI dosyası olmadığından kapının çalıştıracağı ek cargo komutları.
-[temel]
-ek_cargo = [["fmt","--all","--check"],["clippy","--workspace","--all-targets","--locked","--","-D","warnings"],["test","--workspace","--locked"]]
+# Temel denetimler .github/workflows/ci.yml'deki `run: cargo …` satırları (TEK LİSTE).
