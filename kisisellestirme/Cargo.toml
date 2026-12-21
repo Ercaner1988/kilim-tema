@@ -1,0 +1,14 @@
+[package]
+name = "kilim-kisisellestirme"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Kilim Kişiselleştirme: bütün Kilim uygulamalarının ortak temasını seçen küçük pencere"
+
+[dependencies]
+egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }
+eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "wgpu"] }
+kilim-tema = { path = ".." }
+
+[dev-dependencies]
+egui_kittest = { version = "0.37", features = ["wgpu"] }

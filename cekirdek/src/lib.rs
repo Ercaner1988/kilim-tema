@@ -15,6 +15,7 @@
 mod bolge;
 mod doku;
 mod dugme;
+pub mod ortak;
 mod pencere;
 mod rol;
 mod tercih;
@@ -32,6 +33,7 @@ pub use kilim_palet::{
     iki_temayi_kur, karsitlik, karsitlik_ayarla, koyu, okunur_metin, paketi_kur, yazi_rengi_ayarla,
     Kilim, TemaKaynagi, TemaPaketi, Varyant,
 };
+pub use ortak::TercihKaynagi;
 pub use rol::{dugme, etkin_gorunum, rol_ezme, rol_rengi, Rol, RolStili};
 pub use tercih::{tema_secici, tema_secici_kaynakli, Aydinlik, Gorunum, TemaTercihi};
 pub use yerlesim::{alan_satiri, birim, sabit_genislik, sarma_kur, tablo};

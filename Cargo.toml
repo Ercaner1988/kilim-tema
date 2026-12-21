@@ -6,7 +6,7 @@ license = "MIT"
 description = "Ortak egui teması: Kilim paleti, Semerkant kâğıdı zemini, Yörük kilimi kenarlık, boncuk düğmeler"
 
 [workspace]
-members = [".", "isle", "tarama", "palet", "cekirdek", "betik"]
+members = [".", "isle", "tarama", "palet", "cekirdek", "betik", "kisisellestirme"]
 
 [dependencies]
 egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }

@@ -11,6 +11,7 @@ struct Ornek {
 
 impl eframe::App for Ornek {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.tercih.ortaktan_tazele(ui.ctx());
         let tercih = self.tercih;
         cerceve(ui, &tercih, |ui| {
             egui::Panel::top("ust").show(ui, |ui| {

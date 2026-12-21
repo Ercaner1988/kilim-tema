@@ -1367,6 +1367,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kilim-kisisellestirme"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "egui_kittest",
+ "kilim-tema",
+]
+
+[[package]]
 name = "kilim-palet"
 version = "0.1.0"
 dependencies = [
