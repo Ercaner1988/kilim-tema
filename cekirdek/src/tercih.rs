@@ -1,9 +1,9 @@
-//! Tema tercihi: seçici menü + uygulama başına küçük metin dosyasında saklama.
-
-use std::path::PathBuf;
+//! Tema tercihi: seçici menü + küçük metin dosyalarında saklama. Öntanımlı olarak bütün Kilim
+//! uygulamaları ortak temayı izler (`crate::ortak`); uygulamanın kendi teması seçimliktir.
 
 use egui::{ThemePreference, Ui};
 
+use crate::ortak::{self, TercihKaynagi};
 use crate::{TemaKaynagi, Varyant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,20 +72,38 @@ impl TemaTercihi {
         t
     }
 
-    /// Tercihi okur ve uygulamanın kayıtlı tema paketini (varsa) etkin kılar.
+    /// Tercihi okur ve tema paketini (varsa) etkin kılar. Uygulama ortak temayı izliyorsa (öntanımlı)
+    /// ortak tercih ve paket gelir; ortak tema yoksa bu uygulamanın kaydından doğar. Uygulamayı bu
+    /// süreç için kaydeder: Tema menüsü ortak/özel seçimini, [`Self::ortaktan_tazele`] izlemeyi
+    /// buradan bilir.
     pub fn yukle(uygulama: &str, varsayilan: Self) -> Self {
-        crate::etkin_paketi_yukle(uygulama);
-        dosya(uygulama)
-            .and_then(|d| std::fs::read_to_string(d).ok())
-            .map_or(varsayilan, |m| Self::coz(&m, varsayilan))
+        let Some(d) = ortak::dizin() else {
+            return varsayilan;
+        };
+        let (t, k, dogdu) = ortak::yukle_dizinde(&d, uygulama, varsayilan);
+        ortak::etkin_ayarla(uygulama, k);
+        ortak::paketi_yukle(uygulama, k, dogdu);
+        t
     }
 
-    /// Kaydedemezse sessizce geçer: tercih yalnız kolaylıktır, uygulama çalışmaya devam eder.
+    /// Kaydedemezse hatayı stderr'e yazar; eski imza uyumluluk için korunur.
     pub fn kaydet(&self, uygulama: &str) {
-        if let Some(d) = dosya(uygulama) {
-            let _ = d.parent().map(std::fs::create_dir_all);
-            let _ = std::fs::write(d, self.kod());
+        if let Err(hata) = self.kaydet_sonuc(uygulama) {
+            eprintln!("kilim-tema: tercih kaydedilemedi: {hata}");
         }
+    }
+
+    /// Tercihi yapılandırma dosyasına yazar; uygulama ortak temayı izliyorsa ortak temaya da (bütün
+    /// Kilim uygulamaları değişir). Dosya sistemi hatalarını çağırana döndürür.
+    pub fn kaydet_sonuc(&self, uygulama: &str) -> std::io::Result<()> {
+        let d = ortak::dizin().ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "yapılandırma dizini bulunamadı",
+            )
+        })?;
+        let k = ortak::kaynagi(&d, uygulama);
+        ortak::kaydet_dizinde(&d, uygulama, self, k)
     }
 
     /// Açık/koyu tercihini egui'ye bildirir; uygulamaların paleti `ctx.theme()`'i izler.
@@ -98,10 +116,6 @@ impl TemaTercihi {
         crate::varyanti_kaydet(ctx, self.varyant);
         crate::rol::gorunumu_kaydet(ctx, self.gorunum);
     }
-}
-
-fn dosya(uygulama: &str) -> Option<PathBuf> {
-    kilim_palet::uygulama_dosyasi(uygulama, "txt")
 }
 
 /// "Tema" menüsü. Değişiklik olursa `uygula` çağrılmış olarak `true` döner (kaydetmek çağırana kalır).
@@ -127,6 +141,7 @@ fn secici(
 ) -> bool {
     let once = *tercih;
     let mut paket_degisti = false;
+    let mut kaynak_degisti = false;
     let dugme = crate::boncuklu(ui, crate::Boncuk::Kehribar, "Tema");
     // Seçimde açık kalır (görünüm + kenarlık + aydınlık tek açılışta); dışarı tıklayınca kapanır.
     let ayar = egui::containers::menu::MenuConfig::new()
@@ -134,6 +149,11 @@ fn secici(
     egui::containers::menu::MenuButton::from_button(dugme)
         .config(ayar)
         .ui(ui, |ui| {
+            if let Some((uygulama, k)) = ortak::etkin_uygulama() {
+                kaynak_degisti = ortak_kutusu(ui, tercih, &uygulama, k);
+                paket_degisti |= kaynak_degisti;
+                ui.separator();
+            }
             ui.label("Görünüm");
             crate::secim(
                 ui,
@@ -167,9 +187,10 @@ fn secici(
                 ui.separator();
                 ui.label("Tema paketi");
                 let etkin = crate::etkin_paket().map(|p| p.id);
+                let hedef = ortak::paket_adi(uygulama);
                 if ui.selectable_label(etkin.is_none(), "Yerleşik").clicked() && etkin.is_some() {
                     crate::paketi_kur(None);
-                    crate::etkin_paketi_sil(uygulama);
+                    crate::etkin_paketi_sil(&hedef);
                     paket_degisti = true;
                 }
                 for (id, ad) in kaynak.liste() {
@@ -177,7 +198,7 @@ fn secici(
                     if ui.selectable_label(secili, ad).clicked() && !secili {
                         if let Some(p) = kaynak.getir(&id) {
                             tercih.varyant = p.kenarlik;
-                            crate::etkin_paketi_kaydet(uygulama, &p);
+                            crate::etkin_paketi_kaydet(&hedef, &p);
                             crate::paketi_kur(Some(p));
                             paket_degisti = true;
                         }
@@ -185,7 +206,7 @@ fn secici(
                 }
             }
         });
-    let degisti = *tercih != once || paket_degisti;
+    let degisti = *tercih != once || paket_degisti || kaynak_degisti;
     if degisti {
         if paket_degisti {
             crate::iki_temayi_kur(ui.ctx());
@@ -193,6 +214,34 @@ fn secici(
         tercih.uygula(ui.ctx());
     }
     degisti
+}
+
+/// "Ortak tema" kutusu. İşaretlenince tercih ve paket ortak temadan gelir; kaldırılınca uygulama
+/// o anki temayı (paketiyle) kendi teması olarak tutar. `true`: kaynak değişti (kaydetmek çağırana).
+fn ortak_kutusu(ui: &mut Ui, tercih: &mut TemaTercihi, uygulama: &str, k: TercihKaynagi) -> bool {
+    let mut ortakta = k == TercihKaynagi::Ortak;
+    let cevap = crate::kutu(ui, &mut ortakta, "Ortak tema (bütün Kilim uygulamaları)")
+        .on_hover_text(
+            "İşaretliyken buradaki seçim bütün Kilim uygulamalarını değiştirir; \
+         işareti kaldırınca bu uygulama kendi temasını tutar.",
+        );
+    if !cevap.changed() {
+        return false;
+    }
+    if ortakta {
+        ortak::etkin_ayarla(uygulama, TercihKaynagi::Ortak);
+        if let Some(d) = ortak::dizin() {
+            *tercih = ortak::yukle_dizinde(&d, uygulama, *tercih).0;
+        }
+        ortak::paketi_yukle(uygulama, TercihKaynagi::Ortak, false);
+    } else {
+        ortak::etkin_ayarla(uygulama, TercihKaynagi::Ozel);
+        match crate::etkin_paket() {
+            Some(p) => crate::etkin_paketi_kaydet(uygulama, &p),
+            None => crate::etkin_paketi_sil(uygulama),
+        }
+    }
+    true
 }
 
 #[cfg(test)]

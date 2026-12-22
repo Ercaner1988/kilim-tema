@@ -1,0 +1,46 @@
+# kilim-tema CI — her push ve PR'da biçim, clippy ve testler.
+#
+# Komutlar bilerek sade: altin-kapi (`kapi`) bu dosyadaki `run: cargo …`
+# satırlarını okuyup yerelde aynen koşar. Buraya bir kontrol eklemek, yerel
+# kapıya da eklemek demektir.
+#
+# Neden windows-latest? Tema kütüphanesini kullanan uygulamaların hepsi
+# (Kilim Uçbirim, Nazar, İbnünnedim, el-Fihrist) Windows'ta çalışıyor ve
+# sınamalar wgpu ile çiziyor; koşucuda Windows yazılım bağdaştırıcısı (WARP)
+# kullanılır. Depo herkese açık: Actions dakikası ücretsiz.
+#
+# Araç zinciri yerel Altın Kapı ile aynı sürüme sabit (1.99.1).
+
+name: kilim-tema CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  kalite:
+    name: Kalite (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Biçim
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Testler
+        run: cargo test --workspace --locked
