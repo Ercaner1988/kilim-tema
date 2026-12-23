@@ -91,14 +91,25 @@ pub(crate) fn yukle_dizinde(
 ) -> (TemaTercihi, TercihKaynagi, bool) {
     let ortak = oku(d, ORTAK);
     let (t, k) = sec(oku(d, uygulama).as_deref(), ortak.as_deref(), varsayilan);
-    let mut dogdu = false;
-    if k == TercihKaynagi::Ortak && ortak.is_none() {
-        match yaz(d, ORTAK, &t.kod()) {
-            Ok(()) => dogdu = true,
-            Err(e) => eprintln!("kilim-tema: ortak tema yazılamadı: {e}"),
-        }
-    }
+    let dogdu = k == TercihKaynagi::Ortak && ortak.is_none() && ortagi_dogur(d, &t);
     (t, k, dogdu)
+}
+
+/// Uygulama ortak temaya geçerken okunacak tercih. Uygulamanın kaydı bu anda hâlâ `kaynak=ozel`
+/// dediği için ona bakılmaz: ortak kayıt okunur, yoksa ortak tema `simdiki` tercihten doğar
+/// (dönen `bool`: ortak tema şimdi yazıldı).
+pub(crate) fn ortaga_don(d: &Path, simdiki: TemaTercihi) -> (TemaTercihi, bool) {
+    match oku(d, ORTAK) {
+        Some(o) => (TemaTercihi::coz(&o, simdiki), false),
+        None => (simdiki, ortagi_dogur(d, &simdiki)),
+    }
+}
+
+/// Ortak temayı ilk kez yazar; yazılamazsa hatayı stderr'e yazıp `false` döner.
+fn ortagi_dogur(d: &Path, t: &TemaTercihi) -> bool {
+    yaz(d, ORTAK, &t.kod())
+        .inspect_err(|e| eprintln!("kilim-tema: ortak tema yazılamadı: {e}"))
+        .is_ok()
 }
 
 /// Tercihi `dizin`e yazar: kaynak ortaksa ortak temaya da (bütün uygulamalar izler).
@@ -388,6 +399,21 @@ mod sinama {
         );
         let metin = oku(&d, "kesf").unwrap_or_default();
         assert_eq!(metin.matches("kaynak=").count(), 1, "{metin}");
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn ortaga_donus_ortak_kaydi_okur_yoksa_simdikinden_dogurur() {
+        let d = gecici_dizin("donus");
+        let koyu = TemaTercihi {
+            aydinlik: Aydinlik::Koyu,
+            ..v()
+        };
+        assert_eq!(ortaga_don(&d, koyu), (koyu, true), "ortak yok: doğar");
+        assert_eq!(oku(&d, ORTAK).as_deref(), Some(koyu.kod().as_str()));
+
+        assert_eq!(ortaga_don(&d, v()), (koyu, false), "ortak var: o gelir");
+        assert_eq!(oku(&d, ORTAK).as_deref(), Some(koyu.kod().as_str()));
         std::fs::remove_dir_all(&d).ok();
     }
 }

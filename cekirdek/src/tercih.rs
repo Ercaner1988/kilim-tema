@@ -230,10 +230,11 @@ fn ortak_kutusu(ui: &mut Ui, tercih: &mut TemaTercihi, uygulama: &str, k: Tercih
     }
     if ortakta {
         ortak::etkin_ayarla(uygulama, TercihKaynagi::Ortak);
+        let mut dogdu = false;
         if let Some(d) = ortak::dizin() {
-            *tercih = ortak::yukle_dizinde(&d, uygulama, *tercih).0;
+            (*tercih, dogdu) = ortak::ortaga_don(&d, *tercih);
         }
-        ortak::paketi_yukle(uygulama, TercihKaynagi::Ortak, false);
+        ortak::paketi_yukle(uygulama, TercihKaynagi::Ortak, dogdu);
     } else {
         ortak::etkin_ayarla(uygulama, TercihKaynagi::Ozel);
         match crate::etkin_paket() {
