@@ -25,7 +25,12 @@ atomik sayaç okumasıdır. İlk çağrı tek bir izleyici iş parçacığı ba�
 `ortak.tema` ve uygulamanın iki kaydının değişme zamanına bakar, değişince sayacı artırır ve
 `request_repaint` ile çizimi uyandırır (koşulsuz yeniden çizim yok). Tazele yeni tercihi okur, paketi
 yeniden kurar, `iki_temayi_kur` + `uygula` yapar; `true` ise tema dosyadan gelmiştir, yeniden
-kaydetmek gerekmez. Bağlanmayan uygulama ortak temayı yalnız açılışta alır.
+kaydetmek gerekmez. Bağlanmayan uygulama ortak temayı yalnız açılışta alır. İzleyicinin başlangıç
+damgası `yukle` kayıtları okumadan hemen önce alınır: açılışla ilk kare arasındaki değişiklik kaçmaz.
+
+**Bölünmez yazma**: `.txt` ve `.tema` kayıtları aynı dizinde geçici dosyaya (`….yeni`) yazılıp
+yeniden adlandırılır (`kilim_palet::bolunmez_yaz`); okuyan yarım kayıt görmez. Ortak tema yalnız
+`ortak.txt` yokken doğar; kayıt var ama o an okunamıyorsa üstüne yazılmaz.
 
 **Kilim Kişiselleştirme** (`kisisellestirme/`, ikili `kilim-kisisellestirme`): ortak temayı izleyen
 bir uygulama. Önizleme kartları (Kilim cam göbeği + altın, Kilim kırmızı + yeşil, Sade), aydınlık,

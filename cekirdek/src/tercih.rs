@@ -80,6 +80,7 @@ impl TemaTercihi {
         let Some(d) = ortak::dizin() else {
             return varsayilan;
         };
+        ortak::yuklemeyi_damgala(&d, uygulama);
         let (t, k, dogdu) = ortak::yukle_dizinde(&d, uygulama, varsayilan);
         ortak::etkin_ayarla(uygulama, k);
         ortak::paketi_yukle(uygulama, k, dogdu);

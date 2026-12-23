@@ -283,7 +283,7 @@ pub fn etkin_paketi_kaydet_sonuc(uygulama: &str, p: &TemaPaketi) -> std::io::Res
     if let Some(ust) = d.parent() {
         std::fs::create_dir_all(ust)?;
     }
-    std::fs::write(d, p.kod())
+    crate::bolunmez_yaz(&d, &p.kod())
 }
 
 pub fn etkin_paketi_sil(uygulama: &str) {
