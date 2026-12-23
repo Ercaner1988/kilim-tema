@@ -5,11 +5,13 @@
 //! `Visuals`). Araçlar bunu doğrudan değil `kilim_tema::*` yeniden dışa aktarımıyla kullanır; sandık
 //! sınırı (1500 kod satırı) yüzünden ayrıldı, API değişmedi.
 
+mod kayit;
 mod paket;
 mod renk;
 
 use egui::Color32;
 
+pub use kayit::bolunmez_yaz;
 pub use paket::{
     etkin_paket, etkin_paketi_kaydet, etkin_paketi_sil, etkin_paketi_yukle, paketi_kur,
     uygulama_dosyasi, TemaKaynagi, TemaPaketi, SEMA,

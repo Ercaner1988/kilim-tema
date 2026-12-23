@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
 use crate::TemaTercihi;
@@ -79,7 +79,7 @@ fn oku(d: &Path, ad: &str) -> Option<String> {
 
 fn yaz(d: &Path, ad: &str, metin: &str) -> std::io::Result<()> {
     std::fs::create_dir_all(d)?;
-    std::fs::write(d.join(format!("{ad}.txt")), metin)
+    kilim_palet::bolunmez_yaz(&d.join(format!("{ad}.txt")), metin)
 }
 
 /// `dizin`deki kayıtlardan uygulamanın tercihi ve kaynağı; ortak tema yoksa bu tercihten doğar
@@ -105,8 +105,12 @@ pub(crate) fn ortaga_don(d: &Path, simdiki: TemaTercihi) -> (TemaTercihi, bool) 
     }
 }
 
-/// Ortak temayı ilk kez yazar; yazılamazsa hatayı stderr'e yazıp `false` döner.
+/// Ortak temayı ilk kez yazar; yazılamazsa hatayı stderr'e yazıp `false` döner. Kayıt var ama o an
+/// okunamadıysa (ör. başka program kilitlemiş) dokunmaz: ortak tema ezilmez.
 fn ortagi_dogur(d: &Path, t: &TemaTercihi) -> bool {
+    if !matches!(d.join(format!("{ORTAK}.txt")).try_exists(), Ok(false)) {
+        return false;
+    }
     yaz(d, ORTAK, &t.kod())
         .inspect_err(|e| eprintln!("kilim-tema: ortak tema yazılamadı: {e}"))
         .is_ok()
@@ -237,38 +241,54 @@ static NESIL: AtomicU64 = AtomicU64::new(0);
 static GORULEN: AtomicU64 = AtomicU64::new(0);
 static IZLEYICI: OnceLock<()> = OnceLock::new();
 
-/// Ortak tema ve bu uygulamanın kayıt dosyalarının değişme zamanları.
-fn damga() -> Vec<Option<SystemTime>> {
-    let Some(d) = dizin() else {
-        return Vec::new();
-    };
-    let mut adlar = vec![format!("{ORTAK}.txt"), format!("{ORTAK}.tema")];
-    if let Some((ad, _)) = etkin_uygulama() {
-        adlar.push(format!("{ad}.txt"));
-        adlar.push(format!("{ad}.tema"));
-    }
-    adlar
-        .iter()
+/// Kayıt dosyalarının değişme zamanları.
+type Damga = Vec<Option<SystemTime>>;
+
+/// `TemaTercihi::yukle` kayıtları okumadan hemen önceki damga: izleyici buradan başlar, açılışla
+/// ilk kare arasındaki değişiklik kaçmaz.
+static YUKLEME_DAMGASI: Mutex<Option<Damga>> = Mutex::new(None);
+
+/// Kayıtlar okunmadan önce çağrılır (sonra çağrılırsa aradaki değişiklik görülmez).
+pub(crate) fn yuklemeyi_damgala(d: &Path, uygulama: &str) {
+    *YUKLEME_DAMGASI
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(damga(d, Some(uygulama)));
+}
+
+/// Ortak temanın ve (verildiyse) uygulamanın kayıt dosyalarının değişme zamanları.
+fn damga(d: &Path, uygulama: Option<&str>) -> Damga {
+    [Some(ORTAK), uygulama]
+        .into_iter()
+        .flatten()
+        .flat_map(|ad| [format!("{ad}.txt"), format!("{ad}.tema")])
         .map(|a| std::fs::metadata(d.join(a)).and_then(|m| m.modified()).ok())
         .collect()
+}
+
+/// Bu süreçteki uygulamanın şimdiki damgası.
+fn simdiki_damga() -> Damga {
+    let uygulama = etkin_uygulama().map(|(ad, _)| ad);
+    dizin().map_or_else(Vec::new, |d| damga(&d, uygulama.as_deref()))
 }
 
 /// İzleyiciyi bir kez başlatır: kayıtlar değişince sayacı artırır ve çizimi uyandırır.
 fn izleyiciyi_baslat(ctx: &egui::Context) {
     IZLEYICI.get_or_init(|| {
         let ctx = ctx.clone();
+        let mut once = YUKLEME_DAMGASI
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .unwrap_or_else(simdiki_damga);
         let sonuc = std::thread::Builder::new()
             .name("kilim-ortak-izleyici".to_owned())
-            .spawn(move || {
-                let mut once = damga();
-                loop {
-                    std::thread::sleep(IZLEME_ARALIGI);
-                    let simdi = damga();
-                    if simdi != once {
-                        once = simdi;
-                        NESIL.fetch_add(1, Ordering::AcqRel);
-                        ctx.request_repaint();
-                    }
+            .spawn(move || loop {
+                std::thread::sleep(IZLEME_ARALIGI);
+                let simdi = simdiki_damga();
+                if simdi != once {
+                    once = simdi;
+                    NESIL.fetch_add(1, Ordering::AcqRel);
+                    ctx.request_repaint();
                 }
             });
         if let Err(e) = sonuc {
@@ -414,6 +434,21 @@ mod sinama {
 
         assert_eq!(ortaga_don(&d, v()), (koyu, false), "ortak var: o gelir");
         assert_eq!(oku(&d, ORTAK).as_deref(), Some(koyu.kod().as_str()));
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn okunamayan_ortak_kayit_ezilmez() {
+        let d = gecici_dizin("okunamaz");
+        std::fs::create_dir_all(&d).expect("geçici dizin");
+        let yol = d.join(format!("{ORTAK}.txt"));
+        let bozuk = [0xFF, 0xFE, 0x00];
+        std::fs::write(&yol, bozuk).expect("yaz");
+        assert_eq!(
+            yukle_dizinde(&d, "nazar", v()),
+            (v(), TercihKaynagi::Ortak, false)
+        );
+        assert_eq!(std::fs::read(&yol).expect("oku"), bozuk);
         std::fs::remove_dir_all(&d).ok();
     }
 }
